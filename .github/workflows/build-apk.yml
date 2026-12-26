@@ -16,6 +16,12 @@ jobs:
           if [ -f SolarBrain_Android.zip ]; then
             unzip -o SolarBrain_Android.zip
           fi
+          if [ -f MainActivity.kt ]; then
+            cp -f MainActivity.kt SolarBrain/app/src/main/java/com/solarbrain/app/MainActivity.kt
+          fi
+          if [ -f second_brain_solar.html ]; then
+            cp -f second_brain_solar.html SolarBrain/app/src/main/assets/second_brain_solar.html
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
