@@ -71,6 +71,74 @@ jobs:
           PY
           fi
 
+      - name: Apply mobile safe-area insets and lower top bar
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+
+          # 1. Inspect which version of HTML is inside the zip
+          hp = Path("SolarBrain/app/src/main/assets/second_brain_solar.html")
+          hs = hp.read_text(encoding="utf-8")
+          print("HTML size:", len(hs))
+          print("Has openCoreEditor:", "openCoreEditor" in hs)
+          print("Has openPlanetEditor:", "openPlanetEditor" in hs)
+          print("Has btnAiSettings:", "btnAiSettings" in hs)
+
+          # Lower topbar and ensure clean mobile layout (never clipped under status bar)
+          safe_css = """
+          /* v3 mobile safe-area patch */
+          .topbar {
+            top: 8px;
+            padding-top: max(6px, env(safe-area-inset-top));
+          }
+          @media (max-width: 760px) {
+            .topbar {
+              top: 10px;
+              height: auto;
+              min-height: 46px;
+              padding: 6px 10px;
+              gap: 6px;
+              flex-wrap: nowrap;
+            }
+            .brand { display: none !important; }
+            .pill-nav { padding: 3px; gap: 2px; }
+            .pill-btn { padding: 7px 11px; font-size: 12px; }
+            .top-actions .tool-btn,
+            .topbar > .tool-btn,
+            .topbar > div > .tool-btn {
+              padding: 7px 10px;
+              font-size: 12px;
+              background: rgba(18, 20, 26, 0.88);
+              border: 1px solid rgba(255,255,255,0.18);
+            }
+            .bottom-bar {
+              bottom: max(18px, env(safe-area-inset-bottom));
+            }
+          }
+          """
+          if "v3 mobile safe-area patch" not in hs and "</style>" in hs:
+              hs = hs.replace("</style>", safe_css + "\n</style>", 1)
+              hp.write_text(hs, encoding="utf-8")
+
+          # 2. Ensure MainActivity.kt respects Android 15 system bars (status bar + nav bar)
+          mp = Path("SolarBrain/app/src/main/java/com/solarbrain/app/MainActivity.kt")
+          ms = mp.read_text(encoding="utf-8")
+          if "setOnApplyWindowInsetsListener" not in ms:
+              if "import androidx.core.view.ViewCompat" not in ms:
+                  ms = ms.replace(
+                      "import androidx.appcompat.app.AppCompatActivity",
+                      "import androidx.appcompat.app.AppCompatActivity\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat",
+                      1
+                  )
+              ms = ms.replace(
+                  "setContentView(webView)",
+                  "WindowCompat.setDecorFitsSystemWindows(window, false)\n        setContentView(webView)\n        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())\n            v.setPadding(bars.left, bars.top + 24, bars.right, bars.bottom)\n            insets\n        }",
+                  1
+              )
+              mp.write_text(ms, encoding="utf-8")
+              print("Patched MainActivity.kt with WindowInsets!")
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
