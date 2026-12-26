@@ -13,7 +13,11 @@ jobs:
 
       - name: Unpack SolarBrain project
         run: |
-          if [ -f SolarBrain_Android.zip ]; then
+          if [ -f "SolarBrain_Android (1).zip" ]; then
+            echo "Using newest archive: SolarBrain_Android (1).zip"
+            unzip -o "SolarBrain_Android (1).zip"
+          elif [ -f SolarBrain_Android.zip ]; then
+            echo "Using SolarBrain_Android.zip"
             unzip -o SolarBrain_Android.zip
           fi
           if [ -f MainActivity.kt ]; then
