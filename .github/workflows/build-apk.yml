@@ -607,7 +607,7 @@ jobs:
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                         putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите…")
                     }
-                    startActivityForResult(intent, 1001)
+                    startActivityForResult(intent, REQ_VOICE_DIALOG)
                 } catch (_: ActivityNotFoundException) {
                     val msg = JSONObject.quote("На телефоне не найден голосовой ввод. Включи Google Speech Services или используй микрофон на клавиатуре.")
                     webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
@@ -617,7 +617,7 @@ jobs:
                 }
             }"""
 
-          if "launchVoiceDialog()" in ms:
+          if "launchVoiceDialog" in ms:
               # Remove EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE anywhere if present
               ms = re.sub(r'^\s*.*EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE.*$\n?', '', ms, flags=re.MULTILINE)
               # Update empty voice recognition error message if present
