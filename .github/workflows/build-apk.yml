@@ -474,148 +474,148 @@ jobs:
 
           # Async callAiAsync replacing callAiSync
           async_kt = """@JavascriptInterface
-        fun callAiAsync(reqId: String, provider: String, model: String, baseUrl: String, apiKey: String, systemPrompt: String, userPrompt: String) {
-            Thread {
-                var ok = false
-                var payload = ""
-                try {
-                    val prov = provider.trim().lowercase()
-                    val cleanKey = apiKey.trim()
-                    val cleanModel = model.trim().ifEmpty {
-                        when (prov) {
-                            "openai" -> "gpt-4o-mini"
-                            "deepseek" -> "deepseek-chat"
-                            "groq" -> "llama-3.3-70b-versatile"
-                            "openrouter" -> "google/gemini-2.5-flash"
-                            "anthropic" -> "claude-3-5-sonnet-latest"
-                            else -> "gemini-2.5-flash"
-                        }
-                    }
-                    val targetUrl = when (prov) {
-                        "gemini" -> "https://generativelanguage.googleapis.com/v1beta/models/${java.net.URLEncoder.encode(cleanModel, "UTF-8")}:generateContent?key=${java.net.URLEncoder.encode(cleanKey, "UTF-8")}"
-                        "anthropic" -> baseUrl.trim().ifEmpty { "https://api.anthropic.com/v1/messages" }
-                        else -> {
-                            val raw = baseUrl.trim().ifEmpty {
-                                when (prov) {
-                                    "openai" -> "https://api.openai.com/v1/chat/completions"
-                                    "deepseek" -> "https://api.deepseek.com/chat/completions"
-                                    "groq" -> "https://api.groq.com/openai/v1/chat/completions"
-                                    "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
-                                    else -> ""
-                                }
-                            }.trimEnd('/')
-                            if (raw.isEmpty()) throw IllegalArgumentException("Не указан Endpoint URL")
-                            when {
-                                raw.endsWith("/chat/completions") -> raw
-                                raw.endsWith("/v1") -> "$raw/chat/completions"
-                                else -> "$raw/v1/chat/completions"
+            fun callAiAsync(reqId: String, provider: String, model: String, baseUrl: String, apiKey: String, systemPrompt: String, userPrompt: String) {
+                Thread {
+                    var ok = false
+                    var payload = ""
+                    try {
+                        val prov = provider.trim().lowercase()
+                        val cleanKey = apiKey.trim()
+                        val cleanModel = model.trim().ifEmpty {
+                            when (prov) {
+                                "openai" -> "gpt-4o-mini"
+                                "deepseek" -> "deepseek-chat"
+                                "groq" -> "llama-3.3-70b-versatile"
+                                "openrouter" -> "google/gemini-2.5-flash"
+                                "anthropic" -> "claude-3-5-sonnet-latest"
+                                else -> "gemini-2.5-flash"
                             }
                         }
-                    }
-
-                    val body = JSONObject()
-                    if (prov == "gemini") {
-                        body.put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
-                        body.put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))))
-                    } else if (prov == "anthropic") {
-                        body.put("model", cleanModel)
-                        body.put("max_tokens", 1024)
-                        if (systemPrompt.isNotBlank()) body.put("system", systemPrompt)
-                        body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt)))
-                    } else {
-                        body.put("model", cleanModel)
-                        val msgs = JSONArray()
-                        if (systemPrompt.isNotBlank()) msgs.put(JSONObject().put("role", "system").put("content", systemPrompt))
-                        msgs.put(JSONObject().put("role", "user").put("content", userPrompt))
-                        body.put("messages", msgs)
-                    }
-
-                    val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 12000
-                        readTimeout = 12000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                        if (prov == "anthropic") {
-                            setRequestProperty("x-api-key", cleanKey)
-                            setRequestProperty("anthropic-version", "2023-06-01")
-                        } else if (prov != "gemini") {
-                            setRequestProperty("Authorization", "Bearer $cleanKey")
+                        val targetUrl = when (prov) {
+                            "gemini" -> "https://generativelanguage.googleapis.com/v1beta/models/${java.net.URLEncoder.encode(cleanModel, "UTF-8")}:generateContent?key=${java.net.URLEncoder.encode(cleanKey, "UTF-8")}"
+                            "anthropic" -> baseUrl.trim().ifEmpty { "https://api.anthropic.com/v1/messages" }
+                            else -> {
+                                val raw = baseUrl.trim().ifEmpty {
+                                    when (prov) {
+                                        "openai" -> "https://api.openai.com/v1/chat/completions"
+                                        "deepseek" -> "https://api.deepseek.com/chat/completions"
+                                        "groq" -> "https://api.groq.com/openai/v1/chat/completions"
+                                        "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
+                                        else -> ""
+                                    }
+                                }.trimEnd('/')
+                                if (raw.isEmpty()) throw IllegalArgumentException("Не указан Endpoint URL")
+                                when {
+                                    raw.endsWith("/chat/completions") -> raw
+                                    raw.endsWith("/v1") -> "$raw/chat/completions"
+                                    else -> "$raw/v1/chat/completions"
+                                }
+                            }
                         }
-                    }
 
-                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
-                    val code = conn.responseCode
-                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                    val respText = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
-
-                    if (code !in 200..299) {
-                        val errMsg = try {
-                            JSONObject(respText).optJSONObject("error")?.optString("message").orEmpty().ifEmpty { "HTTP $code" }
-                        } catch (_: Exception) {
-                            "HTTP $code"
+                        val body = JSONObject()
+                        if (prov == "gemini") {
+                            body.put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+                            body.put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))))
+                        } else if (prov == "anthropic") {
+                            body.put("model", cleanModel)
+                            body.put("max_tokens", 1024)
+                            if (systemPrompt.isNotBlank()) body.put("system", systemPrompt)
+                            body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt)))
+                        } else {
+                            body.put("model", cleanModel)
+                            val msgs = JSONArray()
+                            if (systemPrompt.isNotBlank()) msgs.put(JSONObject().put("role", "system").put("content", systemPrompt))
+                            msgs.put(JSONObject().put("role", "user").put("content", userPrompt))
+                            body.put("messages", msgs)
                         }
-                        throw RuntimeException(errMsg)
+
+                        val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 12000
+                            readTimeout = 12000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                            if (prov == "anthropic") {
+                                setRequestProperty("x-api-key", cleanKey)
+                                setRequestProperty("anthropic-version", "2023-06-01")
+                            } else if (prov != "gemini") {
+                                setRequestProperty("Authorization", "Bearer $cleanKey")
+                            }
+                        }
+
+                        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val respText = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
+
+                        if (code !in 200..299) {
+                            val errMsg = try {
+                                JSONObject(respText).optJSONObject("error")?.optString("message").orEmpty().ifEmpty { "HTTP $code" }
+                            } catch (_: Exception) {
+                                "HTTP $code"
+                            }
+                            throw RuntimeException(errMsg)
+                        }
+
+                        val json = JSONObject(respText)
+                        payload = when (prov) {
+                            "gemini" -> json.optJSONArray("candidates")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?.optJSONArray("parts")
+                                ?.optJSONObject(0)
+                                ?.optString("text", "") ?: ""
+                            "anthropic" -> json.optJSONArray("content")
+                                ?.optJSONObject(0)
+                                ?.optString("text", "") ?: ""
+                            else -> json.optJSONArray("choices")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("message")
+                                ?.optString("content", "") ?: ""
+                        }
+                        ok = true
+                    } catch (e: Exception) {
+                        ok = false
+                        payload = e.message ?: "Ошибка подключения к ИИ"
                     }
 
-                    val json = JSONObject(respText)
-                    payload = when (prov) {
-                        "gemini" -> json.optJSONArray("candidates")
-                            ?.optJSONObject(0)
-                            ?.optJSONObject("content")
-                            ?.optJSONArray("parts")
-                            ?.optJSONObject(0)
-                            ?.optString("text", "") ?: ""
-                        "anthropic" -> json.optJSONArray("content")
-                            ?.optJSONObject(0)
-                            ?.optString("text", "") ?: ""
-                        else -> json.optJSONArray("choices")
-                            ?.optJSONObject(0)
-                            ?.optJSONObject("message")
-                            ?.optString("content", "") ?: ""
+                    val qId = JSONObject.quote(reqId)
+                    val qPayload = JSONObject.quote(payload)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onNativeAiResponse($qId, $ok, $qPayload);", null)
                     }
-                    ok = true
-                } catch (e: Exception) {
-                    ok = false
-                    payload = e.message ?: "Ошибка подключения к ИИ"
-                }
-
-                val qId = JSONObject.quote(reqId)
-                val qPayload = JSONObject.quote(payload)
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onNativeAiResponse($qId, $ok, $qPayload);", null)
-                }
-            }.start()
-        }"""
+                }.start()
+            }"""
 
           ms, n_ai = replace_kt_func(ms, r'@JavascriptInterface\s+fun\s+callAiSync\s*\([^)]*\)\s*(?::\s*[\w<>\?]+)?\s*\{', async_kt)
           print(f"MainActivity callAiSync -> callAiAsync replaced: {n_ai}")
 
           # Voice dialog fix: permission check + increased silence timeouts + helpful messages
           voice_kt = """private fun launchVoiceDialog() {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
-                return
-            }
-            try {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите…")
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
+                    return
                 }
-                startActivityForResult(intent, 1001)
-            } catch (_: ActivityNotFoundException) {
-                val msg = JSONObject.quote("На телефоне не найден голосовой ввод. Включи Google Speech Services или используй микрофон на клавиатуре.")
-                webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
-            } catch (e: Exception) {
-                val msg = JSONObject.quote("Ошибка голосового ввода: " + (e.message ?: "неизвестно"))
-                webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
-            }
-        }"""
+                try {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
+                        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите…")
+                    }
+                    startActivityForResult(intent, 1001)
+                } catch (_: ActivityNotFoundException) {
+                    val msg = JSONObject.quote("На телефоне не найден голосовой ввод. Включи Google Speech Services или используй микрофон на клавиатуре.")
+                    webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+                } catch (e: Exception) {
+                    val msg = JSONObject.quote("Ошибка голосового ввода: " + (e.message ?: "неизвестно"))
+                    webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+                }
+            }"""
 
           if "launchVoiceDialog()" in ms:
               # Remove EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE anywhere if present
@@ -632,16 +632,16 @@ jobs:
           if "onRequestPermissionsResult" not in ms:
               last_brace = ms.rfind("}")
               perm_override = """
-          override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-              super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-              if (requestCode == 1002 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                  launchVoiceDialog()
-              } else if (requestCode == 1002) {
-                  val msg = JSONObject.quote("Нет разрешения на микрофон. Разреши доступ в настройках приложения.")
-                  webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+              override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == 1002 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                      launchVoiceDialog()
+                  } else if (requestCode == 1002) {
+                      val msg = JSONObject.quote("Нет разрешения на микрофон. Разреши доступ в настройках приложения.")
+                      webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+                  }
               }
-          }
-      """
+          """
               if last_brace != -1:
                   ms = ms[:last_brace] + perm_override + ms[last_brace:]
                   print("MainActivity onRequestPermissionsResult added")
