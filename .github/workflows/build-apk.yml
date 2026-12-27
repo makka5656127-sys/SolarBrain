@@ -78,14 +78,46 @@ jobs:
       - name: Apply mobile safe-area insets and lower top bar
         run: |
           python3 - << 'PY'
+          import re
           from pathlib import Path
+
+          def replace_kt_func(src: str, header_regex: str, replacement: str):
+              m = re.search(header_regex, src, re.DOTALL)
+              if not m:
+                  return src, False
+              start = m.start()
+              brace_idx = src.find("{", m.end() - 1)
+              if brace_idx == -1:
+                  return src, False
+              depth = 0
+              i = brace_idx
+              in_str = None
+              while i < len(src):
+                  ch = src[i]
+                  if in_str:
+                      if ch == "\\":
+                          i += 2
+                          continue
+                      if ch == in_str:
+                          in_str = None
+                  else:
+                      if ch in ('"', "'"):
+                          in_str = ch
+                      elif ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              return src[:start] + replacement + src[i+1:], True
+                  i += 1
+              return src, False
 
           hp = Path("SolarBrain/app/src/main/assets/second_brain_solar.html")
           hs = hp.read_text(encoding="utf-8")
 
           # 1. CSS: lower mobile topbar right into the comfortable zone + AI status dot styles
-          v4_css = """
-          /* v4 mobile position + AI live status dot */
+          v5_css = """
+          /* v5 mobile position + AI live status dot */
           .ai-dot {
             display: inline-block;
             width: 8px;
@@ -134,8 +166,8 @@ jobs:
             }
           }
           """
-          if "v4 mobile position" not in hs and "</style>" in hs:
-              hs = hs.replace("</style>", v4_css + "\n</style>", 1)
+          if "v5 mobile position" not in hs and "</style>" in hs:
+              hs = hs.replace("</style>", v5_css + "\n</style>", 1)
 
           # 2. Add live status dot inside the topbar AI button
           old_btn = 'id="btnAiSettings" title="Настройки ИИ и API-ключ" style="border-color:rgba(167,139,250,0.45);color:#ddd6fe;">⚙ ИИ</button>'
@@ -143,7 +175,20 @@ jobs:
           if old_btn in hs:
               hs = hs.replace(old_btn, new_btn, 1)
 
-          # 3. Add Test Connection button & live status readout inside AI Settings Modal
+          # 3. Update <select id="aiProvider"> with all 7 providers
+          new_providers_html = """<select id="aiProvider">
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+                <option value="deepseek">DeepSeek (deepseek-chat)</option>
+                <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+                <option value="openrouter">OpenRouter (google/gemini-2.5-flash)</option>
+                <option value="anthropic">Anthropic Claude (claude-3-5-sonnet-latest)</option>
+                <option value="custom">Свой API (OpenAI-совместимый)</option>
+              </select>"""
+          hs, n_prov = re.subn(r'<select\s+id="aiProvider"[^>]*>.*?</select>', new_providers_html, hs, count=1, flags=re.DOTALL)
+          print(f"HTML aiProvider replaced: {n_prov}")
+
+          # 4. Add Test Connection button & live status readout inside AI Settings Modal
           anchor = '<div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;">'
           test_block = """<div class="ai-test-box" id="aiTestResult">Статус: ключ не проверен. Вставь ключ и нажми «Проверить подключение».</div>
               <button type="button" class="btn-ghost" id="btnTestAi" style="width:100%;border-color:rgba(167,139,250,0.45);color:#ddd6fe;">🔌 Проверить подключение ИИ</button>
@@ -151,9 +196,159 @@ jobs:
           if 'id="btnTestAi"' not in hs and anchor in hs:
               hs = hs.replace(anchor, test_block + anchor, 1)
 
-          # 4. Inject JS logic for testing connection & updating the colored dot
-          js_patch = """
-          // v4 AI status checker
+          # 5. Replace callAiLLM body so it uses async Promise with window.SolarBrainNative.callAiAsync
+          js_v5 = """
+          // v5 async AI bridge + multi-provider defaults + status checker
+          window._aiPending = window._aiPending || {};
+          window._aiReqCounter = window._aiReqCounter || 0;
+          window.onNativeAiResponse = function(reqId, ok, payload) {
+            const p = window._aiPending[reqId];
+            if (!p) return;
+            clearTimeout(p.timer);
+            delete window._aiPending[reqId];
+            if (ok) p.resolve(String(payload ?? ""));
+            else p.reject(new Error(String(payload || "Ошибка API")));
+          };
+
+          const AI_PROVIDER_DEFAULTS = {
+            gemini:     { model: "gemini-2.5-flash",              baseUrl: "" },
+            openai:     { model: "gpt-4o-mini",                   baseUrl: "https://api.openai.com/v1/chat/completions" },
+            deepseek:   { model: "deepseek-chat",                 baseUrl: "https://api.deepseek.com/chat/completions" },
+            groq:       { model: "llama-3.3-70b-versatile",       baseUrl: "https://api.groq.com/openai/v1/chat/completions" },
+            openrouter: { model: "google/gemini-2.5-flash",       baseUrl: "https://openrouter.ai/api/v1/chat/completions" },
+            anthropic:  { model: "claude-3-5-sonnet-latest",      baseUrl: "https://api.anthropic.com/v1/messages" },
+            custom:     { model: "gpt-4o-mini",                   baseUrl: "" }
+          };
+
+          function normalizeOpenAiUrl(raw) {
+            let u = (raw || "").trim().replace(/\\/+$/, "");
+            if (!u) return "";
+            if (u.endsWith("/chat/completions")) return u;
+            if (u.endsWith("/v1")) return u + "/chat/completions";
+            return u + "/v1/chat/completions";
+          }
+
+          function syncAiProviderUi(applyDefaults) {
+            const provEl = document.getElementById("aiProvider");
+            const wrapEl = document.getElementById("aiBaseUrlWrap");
+            const urlEl = document.getElementById("aiBaseUrl");
+            const modelEl = document.getElementById("aiModel");
+            if (!provEl) return;
+            const p = provEl.value || "gemini";
+            const d = AI_PROVIDER_DEFAULTS[p] || AI_PROVIDER_DEFAULTS.custom;
+            if (wrapEl) wrapEl.style.display = (p === "gemini") ? "none" : "";
+            if (applyDefaults) {
+              if (modelEl) modelEl.value = d.model;
+              if (urlEl) urlEl.value = d.baseUrl;
+            } else {
+              if (modelEl && !modelEl.value.trim()) modelEl.value = d.model;
+              if (urlEl && !urlEl.value.trim() && p !== "gemini") urlEl.value = d.baseUrl;
+            }
+          }
+
+          const _provSel = document.getElementById("aiProvider");
+          if (_provSel) _provSel.addEventListener("change", () => syncAiProviderUi(true));
+          const _btnAiOpen = document.getElementById("btnAiSettings");
+          if (_btnAiOpen) _btnAiOpen.addEventListener("click", () => setTimeout(() => syncAiProviderUi(false), 30));
+          syncAiProviderUi(false);
+
+          // Async callAiLLM override (no UI freeze!)
+          callAiLLM = async function(systemPrompt, userPrompt) {
+            const provider = (aiCfg.provider || "gemini").trim();
+            const d = AI_PROVIDER_DEFAULTS[provider] || AI_PROVIDER_DEFAULTS.custom;
+            const model = (aiCfg.model || d.model || "gemini-2.5-flash").trim();
+            const apiKey = (aiCfg.apiKey || "").trim();
+            let baseUrl = (aiCfg.baseUrl || d.baseUrl || "").trim();
+            if (provider !== "gemini" && provider !== "anthropic" && baseUrl) {
+              baseUrl = normalizeOpenAiUrl(baseUrl);
+            }
+            if (!apiKey) throw new Error("API-ключ не задан");
+
+            if (window.SolarBrainNative && typeof window.SolarBrainNative.callAiAsync === "function") {
+              return await new Promise((resolve, reject) => {
+                const reqId = "ai_" + (++window._aiReqCounter) + "_" + Date.now();
+                const timer = setTimeout(() => {
+                  if (window._aiPending[reqId]) {
+                    delete window._aiPending[reqId];
+                    reject(new Error("Таймаут ожидания ответа ИИ (15 сек)"));
+                  }
+                }, 15000);
+                window._aiPending[reqId] = { resolve, reject, timer };
+                try {
+                  window.SolarBrainNative.callAiAsync(reqId, provider, model, baseUrl, apiKey, String(systemPrompt || ""), String(userPrompt || ""));
+                } catch (e) {
+                  clearTimeout(timer);
+                  delete window._aiPending[reqId];
+                  reject(e);
+                }
+              });
+            }
+
+            // Browser fallback via fetch
+            const controller = new AbortController();
+            const t = setTimeout(() => controller.abort(), 15000);
+            try {
+              if (provider === "gemini") {
+                const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
+                const r = await fetch(url, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  signal: controller.signal,
+                  body: JSON.stringify({
+                    system_instruction: { parts: [{ text: String(systemPrompt || "") }] },
+                    contents: [{ parts: [{ text: String(userPrompt || "") }] }]
+                  })
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data?.error?.message || ("HTTP " + r.status));
+                return data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+              }
+              if (provider === "anthropic") {
+                const url = baseUrl || "https://api.anthropic.com/v1/messages";
+                const r = await fetch(url, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "x-api-key": apiKey,
+                    "anthropic-version": "2023-06-01"
+                  },
+                  signal: controller.signal,
+                  body: JSON.stringify({
+                    model,
+                    max_tokens: 1024,
+                    system: String(systemPrompt || ""),
+                    messages: [{ role: "user", content: String(userPrompt || "") }]
+                  })
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data?.error?.message || ("HTTP " + r.status));
+                return data?.content?.[0]?.text || "";
+              }
+              const url = normalizeOpenAiUrl(baseUrl || d.baseUrl);
+              if (!url) throw new Error("Укажи Endpoint URL для своего API");
+              const r = await fetch(url, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer " + apiKey
+                },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  model,
+                  messages: [
+                    { role: "system", content: String(systemPrompt || "") },
+                    { role: "user", content: String(userPrompt || "") }
+                  ]
+                })
+              });
+              const data = await r.json();
+              if (!r.ok) throw new Error(data?.error?.message || ("HTTP " + r.status));
+              return data?.choices?.[0]?.message?.content || "";
+            } finally {
+              clearTimeout(t);
+            }
+          };
+
           function setAiDot(state, msg) {
             const dot = document.getElementById("aiTopDot");
             const box = document.getElementById("aiTestResult");
@@ -174,6 +369,7 @@ jobs:
               else chip.textContent = aiCfg.apiKey ? "⚙ ИИ: не проверен" : "⚙ Ввести API-ключ";
             }
           }
+
           async function testAiConnection(silent) {
             const keyInput = document.getElementById("aiApiKey");
             const provInput = document.getElementById("aiProvider");
@@ -182,10 +378,12 @@ jobs:
             const modalOpen = document.getElementById("aiModal").classList.contains("open");
             const prevCfg = { ...aiCfg };
             if (modalOpen) {
+              const p = provInput.value;
+              const d = AI_PROVIDER_DEFAULTS[p] || AI_PROVIDER_DEFAULTS.custom;
               aiCfg.apiKey = keyInput.value.trim();
-              aiCfg.provider = provInput.value;
-              aiCfg.model = modelInput.value.trim() || "gemini-2.5-flash";
-              aiCfg.baseUrl = urlInput.value.trim();
+              aiCfg.provider = p;
+              aiCfg.model = modelInput.value.trim() || d.model;
+              aiCfg.baseUrl = urlInput.value.trim() || d.baseUrl;
             }
             if (!aiCfg.apiKey) {
               setAiDot("none", "Ключ не введён — работает локальный офлайн-режим.");
@@ -213,36 +411,248 @@ jobs:
           if (_testBtn) _testBtn.addEventListener("click", () => testAiConnection(false));
           setTimeout(() => { if (aiCfg.apiKey) testAiConnection(true); else setAiDot("none", "Ключ не введён — работает локальный режим."); }, 900);
           """
-          if "v4 AI status checker" not in hs and "rebuildPlanetSelect();\n  updateAiStatusChip();" in hs:
+          if "v5 async AI bridge" not in hs and "rebuildPlanetSelect();\n  updateAiStatusChip();" in hs:
               hs = hs.replace(
                   "rebuildPlanetSelect();\n  updateAiStatusChip();",
-                  "rebuildPlanetSelect();\n  updateAiStatusChip();\n" + js_patch,
+                  "rebuildPlanetSelect();\n  updateAiStatusChip();\n" + js_v5,
                   1
               )
+              print("HTML js_v5 injected via anchor")
+          elif "v5 async AI bridge" not in hs and "</script>" in hs:
+              idx = hs.rfind("</script>")
+              hs = hs[:idx] + js_v5 + "\n" + hs[idx:]
+              print("HTML js_v5 injected before last </script>")
+
+          # Ensure no stray direct callAiSync calls remain in HTML
+          hs = hs.replace("window.SolarBrainNative.callAiSync", "/*v5_replaced*/window.SolarBrainNative.callAiSync")
           hp.write_text(hs, encoding="utf-8")
 
-          # 5. Wrap WebView in FrameLayout so WindowInsets padding actually pushes fixed HTML elements below status bar
+          # 6. Patch MainActivity.kt
           mp = Path("SolarBrain/app/src/main/java/com/solarbrain/app/MainActivity.kt")
           ms = mp.read_text(encoding="utf-8")
-          if "FrameLayout" not in ms:
-              ms = ms.replace(
-                  "import android.content.Context",
-                  "import android.content.Context\nimport android.widget.FrameLayout\nimport android.graphics.Color",
-                  1
-              )
-              if "import androidx.core.view.ViewCompat" not in ms:
-                  ms = ms.replace(
-                      "import androidx.appcompat.app.AppCompatActivity",
-                      "import androidx.appcompat.app.AppCompatActivity\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat",
-                      1
-                  )
+
+          print("=== Original callAiSync / launchVoiceDialog check ===")
+          print("has callAiSync:", "callAiSync" in ms)
+          print("has launchVoiceDialog:", "launchVoiceDialog" in ms)
+          print("has onRequestPermissionsResult:", "onRequestPermissionsResult" in ms)
+          print("has FrameLayout:", "FrameLayout" in ms)
+
+          # Required imports
+          needed_imports = [
+              "import android.Manifest",
+              "import android.content.ActivityNotFoundException",
+              "import android.content.pm.PackageManager",
+              "import android.graphics.Color",
+              "import android.speech.RecognizerIntent",
+              "import android.widget.FrameLayout",
+              "import androidx.core.app.ActivityCompat",
+              "import androidx.core.content.ContextCompat",
+              "import androidx.core.view.ViewCompat",
+              "import androidx.core.view.WindowCompat",
+              "import androidx.core.view.WindowInsetsCompat",
+              "import org.json.JSONArray",
+              "import org.json.JSONObject",
+              "import java.io.BufferedReader",
+              "import java.io.InputStreamReader",
+              "import java.io.OutputStreamWriter",
+              "import java.net.HttpURLConnection",
+              "import java.net.URL",
+          ]
+          pkg_end = ms.find("\n", ms.find("package "))
+          if pkg_end != -1:
+              add_imps = [imp for imp in needed_imports if imp not in ms]
+              if add_imps:
+                  ms = ms[:pkg_end+1] + "\n" + "\n".join(add_imps) + "\n" + ms[pkg_end+1:]
+
+          # Wrap WebView in FrameLayout + WindowInsets (v4 preserved)
+          if "setOnApplyWindowInsetsListener(container)" not in ms and "setContentView(webView)" in ms:
               ms = ms.replace(
                   "setContentView(webView)",
-                  "WindowCompat.setDecorFitsSystemWindows(window, false)\n        val container = FrameLayout(this).apply { setBackgroundColor(Color.parseColor(\"#020305\")) }\n        container.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))\n        setContentView(container)\n        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())\n            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)\n            insets\n        }",
+                  'WindowCompat.setDecorFitsSystemWindows(window, false)\n        val container = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#020305")) }\n        container.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))\n        setContentView(container)\n        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())\n            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)\n            insets\n        }',
                   1
               )
-              mp.write_text(ms, encoding="utf-8")
-          print("v4 patch complete!")
+
+          # Async callAiAsync replacing callAiSync
+          async_kt = """@JavascriptInterface
+        fun callAiAsync(reqId: String, provider: String, model: String, baseUrl: String, apiKey: String, systemPrompt: String, userPrompt: String) {
+            Thread {
+                var ok = false
+                var payload = ""
+                try {
+                    val prov = provider.trim().lowercase()
+                    val cleanKey = apiKey.trim()
+                    val cleanModel = model.trim().ifEmpty {
+                        when (prov) {
+                            "openai" -> "gpt-4o-mini"
+                            "deepseek" -> "deepseek-chat"
+                            "groq" -> "llama-3.3-70b-versatile"
+                            "openrouter" -> "google/gemini-2.5-flash"
+                            "anthropic" -> "claude-3-5-sonnet-latest"
+                            else -> "gemini-2.5-flash"
+                        }
+                    }
+                    val targetUrl = when (prov) {
+                        "gemini" -> "https://generativelanguage.googleapis.com/v1beta/models/${java.net.URLEncoder.encode(cleanModel, "UTF-8")}:generateContent?key=${java.net.URLEncoder.encode(cleanKey, "UTF-8")}"
+                        "anthropic" -> baseUrl.trim().ifEmpty { "https://api.anthropic.com/v1/messages" }
+                        else -> {
+                            val raw = baseUrl.trim().ifEmpty {
+                                when (prov) {
+                                    "openai" -> "https://api.openai.com/v1/chat/completions"
+                                    "deepseek" -> "https://api.deepseek.com/chat/completions"
+                                    "groq" -> "https://api.groq.com/openai/v1/chat/completions"
+                                    "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
+                                    else -> ""
+                                }
+                            }.trimEnd('/')
+                            if (raw.isEmpty()) throw IllegalArgumentException("Не указан Endpoint URL")
+                            when {
+                                raw.endsWith("/chat/completions") -> raw
+                                raw.endsWith("/v1") -> "$raw/chat/completions"
+                                else -> "$raw/v1/chat/completions"
+                            }
+                        }
+                    }
+
+                    val body = JSONObject()
+                    if (prov == "gemini") {
+                        body.put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+                        body.put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))))
+                    } else if (prov == "anthropic") {
+                        body.put("model", cleanModel)
+                        body.put("max_tokens", 1024)
+                        if (systemPrompt.isNotBlank()) body.put("system", systemPrompt)
+                        body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt)))
+                    } else {
+                        body.put("model", cleanModel)
+                        val msgs = JSONArray()
+                        if (systemPrompt.isNotBlank()) msgs.put(JSONObject().put("role", "system").put("content", systemPrompt))
+                        msgs.put(JSONObject().put("role", "user").put("content", userPrompt))
+                        body.put("messages", msgs)
+                    }
+
+                    val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12000
+                        readTimeout = 12000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        if (prov == "anthropic") {
+                            setRequestProperty("x-api-key", cleanKey)
+                            setRequestProperty("anthropic-version", "2023-06-01")
+                        } else if (prov != "gemini") {
+                            setRequestProperty("Authorization", "Bearer $cleanKey")
+                        }
+                    }
+
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val respText = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
+
+                    if (code !in 200..299) {
+                        val errMsg = try {
+                            JSONObject(respText).optJSONObject("error")?.optString("message").orEmpty().ifEmpty { "HTTP $code" }
+                        } catch (_: Exception) {
+                            "HTTP $code"
+                        }
+                        throw RuntimeException(errMsg)
+                    }
+
+                    val json = JSONObject(respText)
+                    payload = when (prov) {
+                        "gemini" -> json.optJSONArray("candidates")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("content")
+                            ?.optJSONArray("parts")
+                            ?.optJSONObject(0)
+                            ?.optString("text", "") ?: ""
+                        "anthropic" -> json.optJSONArray("content")
+                            ?.optJSONObject(0)
+                            ?.optString("text", "") ?: ""
+                        else -> json.optJSONArray("choices")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("message")
+                            ?.optString("content", "") ?: ""
+                    }
+                    ok = true
+                } catch (e: Exception) {
+                    ok = false
+                    payload = e.message ?: "Ошибка подключения к ИИ"
+                }
+
+                val qId = JSONObject.quote(reqId)
+                val qPayload = JSONObject.quote(payload)
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onNativeAiResponse($qId, $ok, $qPayload);", null)
+                }
+            }.start()
+        }"""
+
+          ms, n_ai = replace_kt_func(ms, r'@JavascriptInterface\s+fun\s+callAiSync\s*\([^)]*\)\s*(?::\s*[\w<>\?]+)?\s*\{', async_kt)
+          print(f"MainActivity callAiSync -> callAiAsync replaced: {n_ai}")
+
+          # Voice dialog fix: permission check + increased silence timeouts + helpful messages
+          voice_kt = """private fun launchVoiceDialog() {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
+                return
+            }
+            try {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите…")
+                }
+                startActivityForResult(intent, 1001)
+            } catch (_: ActivityNotFoundException) {
+                val msg = JSONObject.quote("На телефоне не найден голосовой ввод. Включи Google Speech Services или используй микрофон на клавиатуре.")
+                webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+            } catch (e: Exception) {
+                val msg = JSONObject.quote("Ошибка голосового ввода: " + (e.message ?: "неизвестно"))
+                webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+            }
+        }"""
+
+          if "launchVoiceDialog()" in ms:
+              # Remove EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE anywhere if present
+              ms = re.sub(r'^\s*.*EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE.*$\n?', '', ms, flags=re.MULTILINE)
+              # Update empty voice recognition error message if present
+              ms = ms.replace(
+                  "Речь не распознана",
+                  "Микрофон ничего не услышал — попробуй говорить ближе или используй диктовку на клавиатуре."
+              )
+              ms, n_voice = replace_kt_func(ms, r'(?:private\s+|public\s+|internal\s+)?fun\s+launchVoiceDialog\s*\([^)]*\)\s*\{', voice_kt)
+              print(f"MainActivity launchVoiceDialog replaced: {n_voice}")
+
+          # Ensure onRequestPermissionsResult handles 1002
+          if "onRequestPermissionsResult" not in ms:
+              last_brace = ms.rfind("}")
+              perm_override = """
+          override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+              super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+              if (requestCode == 1002 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                  launchVoiceDialog()
+              } else if (requestCode == 1002) {
+                  val msg = JSONObject.quote("Нет разрешения на микрофон. Разреши доступ в настройках приложения.")
+                  webView.evaluateJavascript("if (typeof showToast === 'function') showToast($msg);", null)
+              }
+          }
+      """
+              if last_brace != -1:
+                  ms = ms[:last_brace] + perm_override + ms[last_brace:]
+                  print("MainActivity onRequestPermissionsResult added")
+
+          # Check for startActivityForResult requestCode if original used something else
+          m_req = re.search(r'startActivityForResult\s*\([^,]+,\s*(\w+)\s*\)', ms)
+          if m_req:
+              print("Found startActivityForResult requestCode:", m_req.group(1))
+
+          mp.write_text(ms, encoding="utf-8")
+          print("v5 patch complete!")
           PY
 
       - name: Set up JDK 17
