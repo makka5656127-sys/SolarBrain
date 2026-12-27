@@ -183,7 +183,7 @@ jobs:
                 <option value="groq">Groq (llama-3.3-70b-versatile)</option>
                 <option value="openrouter">OpenRouter (google/gemini-2.5-flash)</option>
                 <option value="anthropic">Anthropic Claude (claude-3-5-sonnet-latest)</option>
-                <option value="custom">Свой API (OpenAI-совместимый)</option>
+                <option value="qwen">Qwen (Alibaba DashScope)</option><option value="custom">Свой API (OpenAI-совместимый)</option>
               </select>"""
           hs, n_prov = re.subn(r'<select[^>]*id\s*=\s*["\']aiProvider["\'][^>]*>.*?</select>', new_providers_html, hs, count=1, flags=re.DOTALL)
           print(f"HTML aiProvider replaced: {n_prov}")
@@ -217,7 +217,7 @@ jobs:
             groq:       { model: "llama-3.3-70b-versatile",       baseUrl: "https://api.groq.com/openai/v1/chat/completions" },
             openrouter: { model: "google/gemini-2.5-flash",       baseUrl: "https://openrouter.ai/api/v1/chat/completions" },
             anthropic:  { model: "claude-3-5-sonnet-latest",      baseUrl: "https://api.anthropic.com/v1/messages" },
-            custom:     { model: "gpt-4o-mini",                   baseUrl: "" }
+            qwen: { model: "qwen-plus", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions" }, custom: { model: "gpt-4o-mini", baseUrl: "" }
           };
 
           function normalizeOpenAiUrl(raw) {
@@ -652,7 +652,7 @@ jobs:
               print("Found startActivityForResult requestCode:", m_req.group(1))
 
           mp.write_text(ms, encoding="utf-8")
-          hs = re.sub(r"(ИИ-мозг\s+и\s+API-ключ)(?!\s*·\s*v5)", r"\1 · v5", hs); hs = hs.replace("</body>", '<script>if(typeof window.onNativeVoiceError==="function"){const _o=window.onNativeVoiceError;window.onNativeVoiceError=function(m){if(!m||!String(m).trim())return;return _o(m);};}</script></body>') if "const _o=window.onNativeVoiceError" not in hs else hs; hs = re.sub(r'<select[^>]*>(?:(?!</select>).)*?value=["\']gemini["\'].*?</select>', new_providers_html, hs, count=1, flags=re.DOTALL|re.IGNORECASE) if '<option value="deepseek">' not in hs else hs; hp.write_text(hs, encoding="utf-8"); gp = Path("SolarBrain/app/build.gradle.kts"); gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 5', gp.read_text(encoding="utf-8")); gs = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.5.0"', gs); gp.write_text(gs, encoding="utf-8"); print("Gradle versionCode=5, versionName=1.5.0"); assert all(o in hs for o in ['<option value="deepseek">','<option value="groq">','<option value="openrouter">','<option value="anthropic">','<option value="custom">']), "Missing provider options! selects=" + str(re.findall(r'<select[^>]*>', hs)[:10]); assert "callAiAsync" in hs, "Missing callAiAsync in HTML"; assert "callAiSync(" not in hs, "Stray callAiSync( in HTML"; assert "fun callAiAsync(" in ms, "Missing fun callAiAsync( in MainActivity.kt"; assert "EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS" in ms, "Missing EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS in MainActivity.kt"; print("assert OK: all v5 checks passed!"); print("v5 patch complete!")
+          hs = re.sub(r"(ИИ-мозг\s+и\s+API-ключ)(?:\s*·\s*v\d+)?", r"\1 · v6", hs); hs = re.sub(r'(<input[^>]*id=["\']aiModel["\'][^>]*>)', r'\1<div style="font-size:10.5px;color:#9ca3af;margin-top:4px;">Можно вписать любую модель вручную (например: qwen-plus, qwen-max, qwen/qwen-2.5-72b-instruct)</div>', hs, count=1) if 'qwen/qwen-2.5-72b-instruct' not in hs else hs; hs = hs.replace("</body>", '<script>if(typeof window.onNativeVoiceError==="function"){const _o=window.onNativeVoiceError;window.onNativeVoiceError=function(m){if(!m||!String(m).trim())return;return _o(m);};}</script></body>') if "const _o=window.onNativeVoiceError" not in hs else hs; hs = re.sub(r'<select[^>]*>(?:(?!</select>).)*?value=["\']gemini["\'].*?</select>', new_providers_html, hs, count=1, flags=re.DOTALL|re.IGNORECASE) if '<option value="deepseek">' not in hs else hs; hp.write_text(hs, encoding="utf-8"); gp = Path("SolarBrain/app/build.gradle.kts"); gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 6', gp.read_text(encoding="utf-8")); gs = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.6.0"', gs); gp.write_text(gs, encoding="utf-8"); print("Gradle versionCode=6, versionName=1.6.0"); assert all(o in hs for o in ['<option value="deepseek">','<option value="groq">','<option value="openrouter">','<option value="anthropic">','<option value="custom">']), "Missing provider options! selects=" + str(re.findall(r'<select[^>]*>', hs)[:10]); assert '<option value="qwen">' in hs, "Missing Qwen option"; assert "callAiAsync" in hs, "Missing callAiAsync in HTML"; assert "callAiSync(" not in hs, "Stray callAiSync( in HTML"; assert "fun callAiAsync(" in ms, "Missing fun callAiAsync( in MainActivity.kt"; assert "EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS" in ms, "Missing EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS in MainActivity.kt"; print("assert OK: all v5 checks passed!"); print("v5 patch complete!")
           PY
 
       - name: Set up JDK 17
