@@ -592,7 +592,7 @@ jobs:
           print(f"MainActivity callAiSync -> callAiAsync replaced: {n_ai}")
 
           # Voice dialog fix: permission check + increased silence timeouts + helpful messages
-          voice_kt = """private fun launchVoiceDialog() {
+          voice_kt = """private fun launchVoiceDialog(lang: String = "ru-RU") {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
                     return
