@@ -701,6 +701,299 @@ jobs:
           _j13c = r'''window.__v13CopyObsidian=function(){try{var el=document.getElementById("exportPreview"),val=el?String(el.value||""):"";try{var ta=document.createElement("textarea");ta.value=val;ta.style.cssText="position:fixed;top:-9999px;left:-9999px;";document.body.appendChild(ta);ta.focus();ta.select();document.execCommand("copy");ta.remove();}catch(_c1){}if(navigator.clipboard&&navigator.clipboard.writeText){try{navigator.clipboard.writeText(val).catch(function(){});}catch(_c2){}}window.__v13Toast("Markdown скопирован для Obsidian",false);}catch(e){window.__v13Toast("Ошибка копирования: "+((e&&e.message)?e.message:String(e)),true);}};window.__v13CloseExport=function(){try{var m=document.getElementById("exportModal");if(m){m.style.display="none";m.classList.remove("open");}}catch(_e){}};window.__v13GoMap=function(){try{var mb=document.querySelector('[data-view="map"]');if(mb)mb.click();var vh=document.getElementById("viewHome"),vp=document.getElementById("viewPages");if(vh)vh.classList.remove("open");if(vp)vp.classList.remove("open");var lh=document.getElementById("leftHud");if(lh)lh.style.display="";}catch(_e){}};window.closeActiveModal=function(){try{var c=false;document.querySelectorAll(".modal-backdrop").forEach(function(el){if(el.style.display==="flex"||el.classList.contains("open")){el.style.display="none";el.classList.remove("open");c=true;}});if(c)return "closed";var vh=document.getElementById("viewHome"),vp=document.getElementById("viewPages");if((vh&&vh.classList.contains("open"))||(vp&&vp.classList.contains("open"))){window.__v13GoMap();return "closed";}}catch(_e){}return "none";};window.addEventListener("error",function(ev){try{window.__v13SetStatus("JS Error: "+((ev&&ev.message)?ev.message:"runtime error")+((ev&&ev.lineno)?(" line "+ev.lineno):""),"#f87171");}catch(_e){}});</script>'''; hs = hs.replace('</body>', _j13a + _j13b + _j13c + '</body>', 1); hp.write_text(hs, encoding="utf-8")
           mp = Path("SolarBrain/app/src/main/java/com/solarbrain/app/MainActivity.kt"); ms = mp.read_text(encoding="utf-8"); _sbj = '        @JavascriptInterface\n        fun saveBackupJson(jsonPayload: String): String { return try { val (ok, msg) = writePublicBackupJson(jsonPayload); val r = JSONObject(); r.put("ok", ok); if (ok) r.put("path", msg) else r.put("error", msg); r.toString() } catch (e: Exception) { val er = JSONObject(); er.put("ok", false); er.put("error", e.javaClass.simpleName + ": " + (e.message ?: "error")); er.toString() } }'; ms, _nsbj = re.subn(r'        @JavascriptInterface\s+fun saveBackupJson\(jsonPayload: String\): String \{[^\n]*\}', lambda _m: _sbj, ms, count=1); print("v13 saveBackupJson try/catch wrapped:", _nsbj); mp.write_text(ms, encoding="utf-8"); _nd = shutil.which("node"); _blks = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', hs, flags=re.DOTALL|re.IGNORECASE); print("v13 script blocks count:", len(_blks)); exec('for _i,_b in enumerate(_blks):\n _p=Path(f"/tmp/check_sb_v13_{_i}.js")\n _p.write_text(_b,encoding="utf-8")\n if _nd:\n  _r=subprocess.run([_nd,"--check",str(_p)],capture_output=True,text=True)\n  print(f"node --check block {_i} (len={len(_b)}):", "OK" if _r.returncode==0 else "FAIL: "+_r.stderr)\n  assert _r.returncode==0, f"JS syntax error in block {_i}: {_r.stderr}"'); assert all(c in hs for c in ['onclick="window.__v13ExportNow();return false;"','onclick="window.__v13ImportNow();return false;"','onclick="window.__v13CopyObsidian();return false;"','onclick="window.__v13CloseExport();return false;"','onclick="window.__v13GoMap();return false;"']), "Missing inline onclick"; assert hs.count('onclick="window.__v13GoMap();return false;"') >= 2, "Expected 2 btnBack onclicks"; assert 'id="v13-export-script"' in hs and '__SB_READ_LIVE__' in hs, "Missing v13 markers"; assert 'versionCode = 13' in gs and 'versionName = "1.13.0"' in gs, "Gradle v13 version mismatch"; print("assert OK: all v13 checks passed!")
           EOF13
+      - name: SolarBrain Plus v14
+        run: |
+          python3 - <<'SB14'
+          #!/usr/bin/env python3
+          # Place in repository root. Run after project generation and before Gradle.
+          from pathlib import Path
+          import re, subprocess, shutil
+          root=Path(__file__).resolve().parent/'SolarBrain/app/src/main'
+          hp=root/'assets/second_brain_solar.html'
+          mp=root/'java/com/solarbrain/app/MainActivity.kt'
+          xp=root/'AndroidManifest.xml'
+          h,m,x=[p.read_text(encoding='utf8') for p in (hp,mp,xp)]
+          if 'fun sbPlus(' in m and 'window.sbGalaxy=' in h:
+              print('SolarBrain Plus already installed'); quit()
+          for token in ('buildBackupPayload','applyBackupPayload','callAiLLM'):
+              if token not in h: raise SystemExit('Run after the last HTML generation step. Missing '+token)
+          js=r'''(function(){
+          'use strict';
+          let active;
+          window.sbGalaxy=function(){
+           if(active && active.isConnected)return;
+           const doc=document, old=doc.activeElement, host=active=doc.createElement('div');
+           host.style.cssText='all:initial;position:fixed;inset:0;top:0;left:0;width:100%;height:100%;z-index:2147483647;background:#030611;overflow:hidden;overscroll-behavior:none;color:#eefaff;font:14px system-ui,sans-serif;user-select:none';
+           host.setAttribute('role','dialog');host.setAttribute('aria-modal','true');host.setAttribute('aria-label','SolarBrain');
+           const root=host.attachShadow?host.attachShadow({mode:'closed'}):host;
+           function el(tag,css,text,parent){const n=doc.createElement(tag);n.style.cssText=css;if(text)n.textContent=text;(parent||root).appendChild(n);return n}
+           const c=el('canvas','display:block;width:100%;height:100%;touch-action:none'),g=c.getContext('2d');
+           if(!g)return;
+           const top='position:absolute;top:12px;top:calc(12px + env(safe-area-inset-top));';
+           el('div',top+'left:20px;line-height:44px;letter-spacing:4px;color:#bcecff;font-size:12px;pointer-events:none','SOLARBRAIN');
+           const close=el('button',top+'right:16px;border:1px solid #9deaff55;border-radius:50%;width:44px;height:44px;background:#12203dcc;color:white;font:26px/40px system-ui;padding:0','×');
+           close.type='button';close.setAttribute('aria-label','Закрыть');
+           const panel=el('div','position:absolute;bottom:16px;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:420px;box-sizing:border-box;padding:12px 16px;border:1px solid #91d9ff33;border-radius:18px;background:#08132bed;max-height:28%;overflow:auto;overscroll-behavior:contain;line-height:1.45;overflow-wrap:anywhere');
+           panel.setAttribute('aria-live','polite');
+           const title=el('div','font-weight:600;letter-spacing:.6px','',panel),info=el('div','color:#b3cce4;font-size:13px;white-space:pre-line','',panel);
+           const raw=window.__SB_READ_LIVE__?.()?.planets||window.PLANETS||[],palette=['#b1c9df','#ffd18b','#48caff','#ff805c','#fbb57e','#ffe3a4','#6ef5e3','#618cff','#d79cff'];
+           const bodies=Object.keys(raw||{}).map((k,i)=>{
+           const v=raw[k],p=v&&typeof v==='object'?v:{name:v},name=p.name||p.title||p.label||p.n||(Array.isArray(raw)?'Планета '+(i+1):k),col=p.color||p.col||p.c;
+           return {p,name:String(name),color:typeof col==='string'&&window.CSS&&CSS.supports('color',col)?col:palette[i%palette.length],i};
+           });
+           const core={name:'SolarBrain',color:'#89f4ff'},all=[core].concat(bodies);
+           let selected=null,frame,t=0,last=0,W,H,X,Y,R,B,dpr,sky;
+           function show(b){selected=b;title.style.color=b?b.color:'#d3f4ff';title.textContent=b?b.name:'Нейронная система';
+           if(!b){info.textContent='Коснитесь планеты или центра для подробностей';return}
+           if(b===core){info.textContent='Нейронное ядро  ·  Планет на орбитах: '+bodies.length;return}
+           const p=b.p,lines=['Орбита '+(b.i+1)],desc=p.description||p.desc||p.info||p.text||p.details||p.fact||p.summary;
+           if(typeof desc==='string')lines.push(desc);
+           const labels={mass:'Масса',radius:'Радиус',distance:'Расстояние',period:'Период',type:'Тип',moons:'Спутники',temp:'Температура',value:'Значение',level:'Уровень',subtitle:'',meaning:'',category:'Категория'};
+           Object.keys(labels).forEach(k=>{if(['string','number'].includes(typeof p[k]))lines.push((labels[k]?labels[k]+': ':'')+p[k])});
+           info.textContent=lines.join('\n');panel.scrollTop=0;
+           }
+           show(null);
+           const rand=Math.random,sin=Math.sin,cos=Math.cos,tau=Math.PI*2,stars=Array.from({length:260},()=>[rand(),rand(),rand(),rand()*tau]);
+           const nodes=[],links=[];
+           for(let i=0;i<84;i++){
+           const a=i*2.4,r=Math.sqrt((i+.5)/84),y=sin(a)*r*.81,x=.058+(1+.07*sin(7*a)+.045*cos(11*a))*(.46+.44*cos(a)*r)-.09*y;
+           nodes.push([x,y]);
+           }
+           nodes.forEach((u,i)=>nodes.slice(0,i).forEach((v,j)=>{if(Math.hypot(u[0]-v[0],u[1]-v[1])<.239)links.push([u,v,rand()])}));
+           function dot(x,y,r,color){g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,tau);g.fill()}
+           function glow(x,y,r,color,alpha){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,color);q.addColorStop(1,'transparent');g.globalAlpha=alpha;dot(x,y,r,q);g.globalAlpha=1}
+           function resize(){W=c.clientWidth;H=c.clientHeight;dpr=Math.min(2,window.devicePixelRatio||1);c.width=W*dpr;c.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0);
+           X=W/2;Y=H*.47;R=Math.min(W*.43,H*.51);B=Math.min(R*.245,H*.117);core.x=X;core.y=Y;core.r=B;
+           sky=g.createRadialGradient(X,Y,0,X,Y,Math.max(W,H)*.74+1);sky.addColorStop(0,'#142955');sky.addColorStop(.43,'#090e27');sky.addColorStop(1,'#02040e')}
+           function brain(){
+           glow(X,Y,B*2.1,'#2feaff',.24+.05*sin(t*3));
+           g.save();g.translate(X,Y);g.scale(B*(1+.025*sin(t*3)),B);g.globalCompositeOperation='lighter';
+           for(const side of [-1,1]){
+           g.save();g.scale(side,1);const color=side<0?'#4bdcff':'#b384ff';
+           g.beginPath();g.moveTo(.04,-.59);g.bezierCurveTo(.06,-.96,.56,-.95,.69,-.69);g.bezierCurveTo(.98,-.64,1.13,-.32,.98,-.08);g.bezierCurveTo(1.12,.19,.92,.48,.74,.52);g.bezierCurveTo(.66,.93,.07,1,.04,.62);g.closePath();g.strokeStyle=color;g.fillStyle=color;g.lineWidth=.023;g.globalAlpha=.12;g.fill();g.globalAlpha=.65;g.stroke();g.clip();
+           g.beginPath();for(const [u,v] of links){g.moveTo(...u);g.lineTo(...v)}g.globalAlpha=.39;g.lineWidth=.012;g.stroke();
+           for(const [x,y] of nodes){const s=.5+.5*sin(4*t-8*y+4*x);g.globalAlpha=.4+.6*s;dot(x,y,.015+.022*s,color)}
+           g.globalAlpha=1;for(const [u,v,f] of links){const k=(t*.62+f)%1;if(k<.14){const m=k/.14;dot(u[0]+(v[0]-u[0])*m,u[1]+(v[1]-u[1])*m,.023,'#d9fcff')}}g.restore();}
+           g.restore();glow(X,Y,B*.49,'#ffd594',.7);dot(X,Y,B*.072,'#fffbe0');
+           }
+           function draw(now){if(!host.isConnected){stop();return}frame=requestAnimationFrame(draw);if(now-last<30)return;t+=Math.min(.06,(now-last)/1000);last=now;
+           if(W!==c.clientWidth||H!==c.clientHeight)resize();if(!B)return;
+           g.fillStyle=sky;g.fillRect(0,0,W,H);
+           for(const [x,y,s,a] of stars){g.globalAlpha=.48+.36*sin(t*(.5+s)+a);dot(x*W,y*H,.3+s*s*1.18,s>.9?'#fff2ce':'#bce6ff')}g.globalAlpha=1;
+           const ry=Math.min(H*.32,R*1.34);
+           bodies.forEach(b=>{const i=b.i,k=(i+1)/bodies.length,rx=B*1.45+(R-B*1.45)*k,h=B*1.45+(ry-B*1.45)*k,a=i*2.4+t*.33/(1+i*.23);
+           g.beginPath();g.ellipse(X,Y,rx,h,0,0,tau);g.strokeStyle=selected===b?b.color:'#84caff';g.globalAlpha=selected===b?.65:.19;g.lineWidth=1;g.stroke();g.globalAlpha=1;
+           b.x=X+rx*cos(a);b.y=Y+h*sin(a);b.r=Math.min(19,Math.max(6,B*(.2+.11*Math.abs(sin(i*1.2)))))});
+           brain();
+           for(const b of bodies){const {x,y,r,color}=b;glow(x,y,r*2.9,color,b===selected?.77:.38);
+           const q=g.createRadialGradient(x-r*.35,y-r*.4,0,x,y,r);q.addColorStop(0,'#fff');q.addColorStop(.33,color);q.addColorStop(.75,color);q.addColorStop(1,'#0a1533');dot(x,y,r,q);
+           const shade=g.createLinearGradient(x-r,y-r,x+r,y+r);shade.addColorStop(.34,'transparent');shade.addColorStop(.9,'#02051be6');dot(x,y,r,shade);
+           if(b.p.rings||/saturn|сатурн/i.test(b.name)){g.beginPath();g.ellipse(x,y,r*1.73,r*.37,-.38,0,tau);g.strokeStyle=color;g.lineWidth=2;g.stroke()}}
+           if(selected){const {x,y,r}=selected;g.beginPath();g.arc(x,y,r+6+2*sin(t*4),0,tau);g.lineWidth=1;g.strokeStyle='#cefaff';g.stroke()}
+           }
+           c.onclick=e=>{const rect=c.getBoundingClientRect();let best=null,min=Infinity;for(const b of all){const dist=Math.hypot(e.clientX-rect.left-b.x,e.clientY-rect.top-b.y);if(dist<Math.max(24,b.r+5)&&dist<min){best=b;min=dist}}show(best===selected?null:best)};
+           function key(e){if(e.key==='Escape')stop()}
+           function stop(){cancelAnimationFrame(frame);doc.removeEventListener('keydown',key);host.remove();if(active===host){active=null;if(old&&old.focus)old.focus()}}
+           close.onclick=stop;doc.addEventListener('keydown',key);['click','touchstart','touchmove','touchend','pointerdown','pointerup'].forEach(type=>host.addEventListener(type,e=>e.stopPropagation()));
+           (doc.body||doc.documentElement).appendChild(host);close.focus();resize();frame=requestAnimationFrame(draw);
+          };
+          })();
+          (function(){
+          'use strict';
+          const host=document.createElement('div');host.style.cssText='position:fixed;right:6px;top:32%;z-index:2147483645';document.body.append(host);
+          const r=host.attachShadow({mode:'closed'});
+          r.innerHTML='<style>*{box-sizing:border-box;font:15px system-ui;color:#e1f6ff}button,input{background:#10253d;border:1px solid #68dbff52;border-radius:22px;padding:11px;min-height:44px}button:active{background:#24567c}#menu{position:absolute;right:0;top:48px;width:172px;padding:8px;border-radius:22px;background:#081529}#menu button{display:block;width:100%;margin:4px 0}section{position:fixed;inset:0;background:radial-gradient(circle at top,#16344e,#050b1a 65%);padding:16px;display:flex;flex-direction:column;gap:12px}header,form,footer{display:flex;align-items:center;gap:8px}input,b{min-width:0;flex:1}article{flex:1;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}p{padding:12px;background:#182d48;border-radius:16px;margin-right:12%}p.me{margin:10px 0 10px 12%;background:#105153}small{color:#96def8;font-size:13px}[hidden]{display:none!important}</style><button id="hub" aria-label="SolarBrain Plus">✦</button><div id="menu" hidden><button id="gal">Система</button><button id="talk">Голосовой чат</button><button id="save">Экспорт JSON</button><button id="open">Импорт JSON</button></div><section hidden><header><b>✦ SolarBrain</b><button id="clear">Очистить</button><button id="close">×</button></header><article aria-live="polite"></article><small></small><form><input placeholder="Сообщение" maxlength="3000"><button>Отправить</button></form><footer><button id="mic">Говорить</button><button id="stop">Стоп</button><label><input type="checkbox" style="min-height:0"> Автодиалог</label></footer></section>';
+          const $=s=>r.querySelector(s), menu=$('#menu'),chat=$('section'),log=$('article'),field=$('form input'),auto=$('[type=checkbox]'),status=s=>$('small').textContent=s;
+          let phase='',seq=0,history=[],raw='',timer;
+          function native(op,data=''){if(!window.SolarBrainNative?.sbPlus)throw Error('Нужна новая сборка приложения');SolarBrainNative.sbPlus(op,String(seq),data)}
+          function stop(msg='Готово'){seq++;clearTimeout(timer);phase='';status(msg);try{native('stop')}catch{}}
+          function fail(e){auto.checked=false;stop(String(e.message||e));if(chat.hidden)alert(e.message||e)}
+          function listen(){if(phase||chat.hidden)return;phase='mic';status('Слушаю…');try{native('listen')}catch(e){fail(e)}}
+          function bubble(s,me){let p=document.createElement('p');p.textContent=s;if(me)p.className='me';log.append(p);log.scrollTop=log.scrollHeight}
+          async function ask(q){if(phase||!q.trim()||chat.hidden)return;const id=++seq;field.value='';bubble(q,true);phase='ai';status('Жду ответ…');try{
+          const a=String(await (window.sbAskLive||window.callAiLLM)('Ты голосовой помощник SolarBrain. Отвечай по-русски, кратко и без разметки. Последняя реплика пользователя — вопрос.',JSON.stringify([...history.slice(-12),{role:'user',content:q}]))||'').trim();
+          if(id!==seq)return;if(!a)throw Error('ИИ вернул пустой ответ');history.push({role:'user',content:q},{role:'assistant',content:a});bubble(a);phase='tts';status('Озвучивание…');native('say',a);timer=setTimeout(()=>fail('Озвучивание остановлено по таймауту'),180000)
+          }catch(e){if(id===seq){field.value=q;fail(e)}}}
+          $('#hub').onclick=()=>menu.hidden=!menu.hidden;
+          $('#gal').onclick=()=>{menu.hidden=true;window.sbGalaxy()};
+          $('#talk').onclick=()=>{menu.hidden=true;chat.hidden=false;status('Речь обрабатывает служба Android. Текст диалога отправляется настроенному ИИ.')};
+          $('#stop').onclick=()=>{auto.checked=false;stop('Остановлено')};$('#close').onclick=()=>{$('#stop').click();chat.hidden=true};$('#clear').onclick=()=>{stop();history=[];log.textContent=''};
+          $('#mic').onclick=listen;$('form').onsubmit=e=>{e.preventDefault();ask(field.value)};
+          function snapshot(){const state=window.__SB_READ_LIVE__?.();if(!Array.isArray(state?.stars))throw Error('Данные не загружены');return {...state,version:14}}
+          function validate(d){if(Array.isArray(d))d={stars:d};const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+          if(!obj(d)||!Array.isArray(d.stars)||!d.stars.every(obj)||(d.core!=null&&!obj(d.core))||(d.planets!=null&&!Array.isArray(d.planets)&&!obj(d.planets)))throw Error('Нужен JSON SolarBrain со списком stars');
+          return d}
+          function backup(op){menu.hidden=true;try{raw='';if(op==='open'){native(op);return}
+          const d=validate(snapshot()),s=JSON.stringify({version:d.version,updatedAt:new Date().toISOString(),stars:d.stars,planets:d.planets,core:d.core});if(new Blob([s]).size>4194304)throw Error('Копия больше 4 МБ');native('save',s)}catch(e){fail(e)}}
+          $('#save').onclick=()=>backup('save');$('#open').onclick=()=>backup('open');
+          window.addEventListener('click',e=>{const b=e.target.closest?.('button,a');if(!b)return;const op=/^btn(LoadOldData|ImportJson)$/i.test(b.id)?'open':/^btn(DownloadJson|ExportJson|QuickSaveBackup)$/i.test(b.id)?'save':null;if(op){e.preventDefault();e.stopImmediatePropagation();backup(op)}},true);
+          window.sbReceive=(kind,v)=>{try{
+          if(kind==='part'){raw+=v;return}
+          if(kind==='loaded'){
+          const d=validate(JSON.parse(raw.replace(/^\uFEFF/,''),(k,x)=>{if(['__proto__','prototype','constructor'].includes(k))throw Error('Недопустимое поле');return x}));raw='';
+          if(!confirm('Заменить '+snapshot().stars.length+' звёзд на '+d.stars.length+' из файла? Используйте только доверенную копию.'))return;
+          const before=JSON.parse(JSON.stringify(snapshot()));
+          try{window.sbLiveApply(d);if(snapshot().stars.length!==d.stars.length)throw Error('Не совпадает число звёзд')}catch(e){window.sbLiveApply(before);throw e}alert('Восстановлено звёзд: '+d.stars.length);return}
+          if(kind==='saved'){alert('JSON записан в выбранный файл');return}
+          if(kind==='problem')throw Error(v);if(kind==='cancel'){stop('Отменено');return}
+          if(kind==='heard'&&phase==='mic'){phase='';ask(v)}
+          if(phase==='tts'&&v===String(seq)){if(kind==='mute')throw Error('Ответ в чате. Проверьте русский голос в настройках синтеза речи Android.');if(kind==='done'){clearTimeout(timer);phase='';status('Ваш ход');if(auto.checked)timer=setTimeout(()=>{if(auto.checked)listen()},450)}}
+          }catch(e){raw='';fail(e)}};
+          })();'''
+          if shutil.which('node'): subprocess.run(['node','--check'],input=js,text=True,check=True)
+          def add(s,pattern,extra):
+              hit=re.search(pattern,s)
+              if not hit: raise SystemExit('Missing insertion point: '+pattern)
+              return s[:hit.end()]+'\n'+extra+'\n'+s[hit.end():]
+          main=r'class\s+MainActivity\b[^{]*\{'
+          m=add(m,main,r'''    private var sbData: String? = null
+              private var sbJob = 0
+              private var sbEngine: android.speech.tts.TextToSpeech? = null
+              private var sbReady = false
+              private var sbQueue: Pair<String,String>? = null
+              private fun sbEvent(kind:String, value:String="") {
+                  runOnUiThread {
+                      if (!isFinishing && !isDestroyed && webView.url?.startsWith("file:///android_asset/")==true) {
+                          val args = org.json.JSONArray().put(kind).put(value)
+                          webView.evaluateJavascript("window.sbReceive && window.sbReceive.apply(null,$args)",null)
+                      }
+                  }
+              }
+              private fun sbStopVoice(){
+                  sbQueue=null
+                  sbEngine?.stop()
+              }
+              private fun sbSay(key:String, words:String){
+                  sbQueue=key to words
+                  if(sbEngine==null){
+                      sbEngine=android.speech.tts.TextToSpeech(this){ status -> runOnUiThread {
+                          val engine=sbEngine ?: return@runOnUiThread
+                          if(status!=0 || engine.setLanguage(java.util.Locale("ru","RU"))<0){
+                              engine.shutdown(); sbEngine=null; sbReady=false
+                              sbQueue?.let { sbEvent("mute",it.first) }; sbQueue=null
+                          }else{
+                              engine.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener(){
+                                  override fun onStart(id:String?){}
+                                  override fun onDone(id:String?){ sbEvent("done",id.orEmpty()) }
+                                  override fun onError(id:String?){ sbEvent("mute",id.orEmpty()) }
+                              })
+                              sbReady=true
+                              sbQueue?.let { sbSay(it.first,it.second) }
+                          }
+                      }}
+                  }else if(sbReady){
+                      sbQueue=null
+                      if(sbEngine?.speak(words.take(3900),0,null,key)!=0) sbEvent("mute",key)
+                  }
+              }
+              private fun sbLaunch(code:Int, payload:String){
+                  if(webView.url?.startsWith("file:///android_asset/")!=true)return
+                  if(sbJob!=0){sbEvent("problem","Закончите предыдущую операцию");return}
+                  try{
+                      val action=when(code){
+                          27801 -> android.content.Intent.ACTION_CREATE_DOCUMENT
+                          27802 -> android.content.Intent.ACTION_OPEN_DOCUMENT
+                          else -> android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                      }
+                      val intent=android.content.Intent(action)
+                      if(code==27803){
+                          intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,"free_form")
+                          intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
+                      }else{
+                          intent.addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                          intent.type=if(code==27801) "application/json" else "*/*"
+                          if(code==27801){
+                              sbData=payload
+                              intent.putExtra(android.content.Intent.EXTRA_TITLE,"SolarBrain-"+System.currentTimeMillis()+".json")
+                          }
+                      }
+                      sbJob=code
+                      startActivityForResult(intent,code)
+                  }catch(e:Exception){sbJob=0;sbData=null;sbEvent("problem",if(code==27803) "Проверьте службу распознавания речи и доступ к микрофону" else "Не удалось открыть файловый менеджер")}
+              }
+              private fun sbResult(code:Int,result:Int,intent:android.content.Intent?){
+                  val pending=sbData
+                  sbData=null;sbJob=0
+                  if(result!=RESULT_OK || intent==null){sbEvent("cancel");return}
+                  if(code==27803){
+                      val phrase=intent.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                      if(phrase.isNullOrBlank())sbEvent("problem","Речь не распознана") else sbEvent("heard",phrase)
+                      return
+                  }
+                  val uri=intent.data
+                  if(uri==null || uri.scheme!="content"){sbEvent("problem","Выберите документ в системном проводнике");return}
+                  Thread {
+                      try{
+                          if(code==27801){
+                              val bytes=checkNotNull(pending){"Повторите экспорт"}.toByteArray()
+                              checkNotNull(contentResolver.openOutputStream(uri,"wt")).use { it.write(bytes) }
+                              sbEvent("saved")
+                          }else{
+                              val bytes=java.io.ByteArrayOutputStream()
+                              checkNotNull(contentResolver.openInputStream(uri)).use { stream ->
+                                  val buf=ByteArray(16384)
+                                  while(true){
+                                      val n=stream.read(buf); if(n<0)break
+                                      require(bytes.size()+n<=4194304){"Лимит файла — 4 МБ"}
+                                      bytes.write(buf,0,n)
+                                  }
+                              }
+                              val raw=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString()
+                              var pos=0
+                              while(pos<raw.length){
+                                  var end=minOf(pos+32000,raw.length)
+                                  if(end<raw.length && raw[end-1].isHighSurrogate()) end--
+                                  sbEvent("part",raw.substring(pos,end)); pos=end
+                              }; sbEvent("loaded")
+                          }
+                      }catch(e:Exception){sbEvent("problem","Ошибка файла: "+e.message)}
+                  }.start()
+              }
+          ''')
+          m=add(m,r'class\s+SolarBrainBridge\b[^{]*\{',r'''        @android.webkit.JavascriptInterface fun sbPlus(op:String,arg:String,data:String){
+                      runOnUiThread {
+                          if(webView.url?.startsWith("file:///android_asset/")==true){
+                              when(op){
+                                  "save" -> sbLaunch(27801,data)
+                                  "open" -> sbLaunch(27802,"")
+                                  "listen" -> sbLaunch(27803,"")
+                                  "stop" -> sbStopVoice()
+                                  "say" -> sbSay(arg,data)
+                                  else -> Unit
+                              }
+                          }
+                      }
+                  }
+          ''')
+          match=re.search(r'override\s+fun\s+onActivityResult\s*\(([^)]*)\)\s*\{',m)
+          if not match: raise SystemExit('Missing onActivityResult')
+          a,b,c=[p.split(':')[0].strip() for p in match[1].split(',')]
+          m=m[:match.end()]+f'\n        if ({a} in 27801..27803) {{ sbResult({a},{b},{c}); return }}\n'+m[match.end():]
+          for name,code in [('onDestroy','sbQueue=null; sbEngine?.shutdown(); sbEngine=null; sbReady=false'),('onStop','sbStopVoice()')]:
+              pattern=r'override\s+fun\s+'+name+r'\s*\(\s*\)\s*\{'
+              if re.search(pattern,m): m=add(m,pattern,'        '+code)
+              else: m=add(m,main,'    override fun '+name+'(){ '+code+'; super.'+name+'() }')
+          if 'android.intent.action.TTS_SERVICE' not in x:
+              q='<intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>'
+              if '</queries>' in x: x=x.replace('</queries>',q+'</queries>',1)
+              else: x=add(x,r'<manifest\b[^>]*>','    <queries>'+q+'</queries>')
+          marker='window.__SB_READ_LIVE__=function()'
+          if marker not in h: raise SystemExit('Missing live data hook')
+          h=h.replace(marker,r'''window.sbLiveApply=function(d){
+           if(!Array.isArray(stars)||typeof saveStars!=='function')throw Error('Хранилище ещё не готово');
+           if(d.planets!=null){if(typeof applySavedPlanets==='function')applySavedPlanets(d.planets);else if(Array.isArray(PLANETS)&&Array.isArray(d.planets))PLANETS.splice(0,PLANETS.length,...d.planets);else throw Error('Неподдерживаемый формат планет');localStorage.setItem('planets',JSON.stringify(PLANETS));if(typeof savePlanets==='function')savePlanets()}
+           if(d.core!=null){if(typeof coreMeta!=='object'||!coreMeta)throw Error('Ядро не готово');Object.assign(coreMeta,d.core);localStorage.setItem('coreMeta',JSON.stringify(coreMeta));if(typeof saveMeta==='function')saveMeta()}
+           stars.length=0;for(const item of d.stars)stars.push(item);saveStars();if(typeof rebuildPlanetSelect==='function')rebuildPlanetSelect();if(typeof refreshUI==='function')refreshUI();
+          };window.sbAskLive=(a,b)=>callAiLLM(a,b);'''+marker,1)
+          gp=root.parent.parent/'build.gradle.kts'
+          gp.write_text(gp.read_text().replace('versionCode = 13','versionCode = 14').replace('versionName = "1.13.0"','versionName = "1.14.0"'))
+          i=h.lower().rfind('</body>')
+          if i<0: raise SystemExit('Missing body')
+          h=h[:i]+'\n<script>\n'+js+'\n</script>\n'+h[i:]
+          for p,s in [(hp,h),(mp,m),(xp,x)]: p.write_text(s,encoding='utf8')
+          print('SolarBrain Plus installed')
+          SB14
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
