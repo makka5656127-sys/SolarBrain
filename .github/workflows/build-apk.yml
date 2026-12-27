@@ -800,9 +800,9 @@ jobs:
           })();
           (function(){
           'use strict';
-          const host=document.createElement('div');host.style.cssText='position:fixed;right:6px;top:32%;z-index:2147483645';document.body.append(host);
+          const host=document.createElement('div');host.style.cssText='position:fixed;right:10px;top:52px;width:0;height:0;z-index:2147483645';document.body.append(host);
           const r=host.attachShadow({mode:'closed'});
-          r.innerHTML='<style>*{box-sizing:border-box;font:15px system-ui;color:#e1f6ff}button,input{background:#10253d;border:1px solid #68dbff52;border-radius:22px;padding:11px;min-height:44px}button:active{background:#24567c}#menu{position:absolute;right:0;top:48px;width:172px;padding:8px;border-radius:22px;background:#081529}#menu button{display:block;width:100%;margin:4px 0}section{position:fixed;inset:0;background:radial-gradient(circle at top,#16344e,#050b1a 65%);padding:16px;display:flex;flex-direction:column;gap:12px}header,form,footer{display:flex;align-items:center;gap:8px}input,b{min-width:0;flex:1}article{flex:1;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}p{padding:12px;background:#182d48;border-radius:16px;margin-right:12%}p.me{margin:10px 0 10px 12%;background:#105153}small{color:#96def8;font-size:13px}[hidden]{display:none!important}</style><button id="hub" aria-label="SolarBrain Plus">✦</button><div id="menu" hidden><button id="gal">Система</button><button id="talk">Голосовой чат</button><button id="save">Экспорт JSON</button><button id="open">Импорт JSON</button></div><section hidden><header><b>✦ SolarBrain</b><button id="clear">Очистить</button><button id="close">×</button></header><article aria-live="polite"></article><small></small><form><input placeholder="Сообщение" maxlength="3000"><button>Отправить</button></form><footer><button id="mic">Говорить</button><button id="stop">Стоп</button><label><input type="checkbox" style="min-height:0"> Автодиалог</label></footer></section>';
+          r.innerHTML='<style>*{box-sizing:border-box;font:15px system-ui;color:#e1f6ff}button,input{background:#10253d;border:1px solid #68dbff52;border-radius:22px;padding:11px;min-height:44px}button:active{background:#24567c}#menu{position:absolute;right:0;top:48px;width:172px;padding:8px;border-radius:22px;background:#081529}#menu button{display:block;width:100%;margin:4px 0}section{position:fixed;inset:0;background:radial-gradient(circle at top,#16344e,#050b1a 65%);padding:16px;display:flex;flex-direction:column;gap:12px}header,form,footer{display:flex;align-items:center;gap:8px}input,b{min-width:0;flex:1}article{flex:1;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}p{padding:12px;background:#182d48;border-radius:16px;margin-right:12%}p.me{margin:10px 0 10px 12%;background:#105153}small{color:#96def8;font-size:13px}[hidden]{display:none!important}</style><div id="menu" hidden><button id="gal">Система</button><button id="talk">Голосовой чат</button><button id="save">Экспорт JSON</button><button id="open">Импорт JSON</button><button id="legacy">Экспорт / Obsidian</button></div><section hidden><header><b>✦ SolarBrain</b><button id="clear">Очистить</button><button id="close">×</button></header><article aria-live="polite"></article><small></small><form><input placeholder="Сообщение" maxlength="3000"><button>Отправить</button></form><footer><button id="mic">Говорить</button><button id="stop">Стоп</button><label><input type="checkbox" style="min-height:0"> Автодиалог</label></footer></section>';
           const $=s=>r.querySelector(s), menu=$('#menu'),chat=$('section'),log=$('article'),field=$('form input'),auto=$('[type=checkbox]'),status=s=>$('small').textContent=s;
           let phase='',seq=0,history=[],raw='',timer;
           function native(op,data=''){if(!window.SolarBrainNative?.sbPlus)throw Error('Нужна новая сборка приложения');SolarBrainNative.sbPlus(op,String(seq),data)}
@@ -814,7 +814,18 @@ jobs:
           const a=String(await (window.sbAskLive||window.callAiLLM)('Ты голосовой помощник SolarBrain. Отвечай по-русски, кратко и без разметки. Последняя реплика пользователя — вопрос.',JSON.stringify([...history.slice(-12),{role:'user',content:q}]))||'').trim();
           if(id!==seq)return;if(!a)throw Error('ИИ вернул пустой ответ');history.push({role:'user',content:q},{role:'assistant',content:a});bubble(a);phase='tts';status('Озвучивание…');native('say',a);timer=setTimeout(()=>fail('Озвучивание остановлено по таймауту'),180000)
           }catch(e){if(id===seq){field.value=q;fail(e)}}}
-          $('#hub').onclick=()=>menu.hidden=!menu.hidden;
+          const ai=document.querySelector('#btnAiSettings'),bar=document.querySelector('.topbar')||ai?.parentElement;
+          const candidates=Array.from(bar?.querySelectorAll('button,a,[role=button]')||[]);
+          const arrow=candidates.find(b=>b.textContent.trim()==='↓')||candidates.find(b=>b!==ai&&/export|экспорт/i.test([b.id,b.title,b.getAttribute('aria-label')].join(' ')))||ai?.nextElementSibling;
+          const hub=document.createElement('button');hub.type='button';hub.textContent='✦';hub.setAttribute('aria-label','Меню SolarBrain');hub.setAttribute('aria-expanded','false');
+          hub.style.cssText='display:grid;place-items:center;box-sizing:border-box;flex:none;width:34px;height:34px;padding:0;border:1px solid #9891ce66;border-radius:50%;background:#131420;color:#d5ceff;font:18px/1 system-ui';
+          if(arrow){arrow.before(hub);arrow.style.setProperty('display','none','important')}else if(ai)ai.after(hub);else (bar||document.body).append(hub);
+          $('#legacy').hidden=!arrow;$('#legacy').onclick=()=>{menu.hidden=true;arrow?.click()};
+          function alignMenu(){const a=hub.getBoundingClientRect();menu.style.cssText='position:fixed;right:'+Math.max(6,innerWidth-a.right)+'px;top:'+(a.bottom+6)+'px;max-height:'+Math.max(48,innerHeight-a.bottom-14)+'px;overflow:auto'}
+          hub.onclick=e=>{e.stopPropagation();alignMenu();menu.hidden=!menu.hidden};
+          new MutationObserver(()=>hub.setAttribute('aria-expanded',String(!menu.hidden))).observe(menu,{attributes:true,attributeFilter:['hidden']});
+          window.addEventListener('resize',alignMenu);document.addEventListener('pointerdown',e=>{if(!e.composedPath().includes(hub)&&!e.composedPath().includes(host))menu.hidden=true},true);
+          document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menu.hidden=true;hub.focus()}});
           $('#gal').onclick=()=>{menu.hidden=true;window.sbGalaxy()};
           $('#talk').onclick=()=>{menu.hidden=true;chat.hidden=false;status('Речь обрабатывает служба Android. Текст диалога отправляется настроенному ИИ.')};
           $('#stop').onclick=()=>{auto.checked=false;stop('Остановлено')};$('#close').onclick=()=>{$('#stop').click();chat.hidden=true};$('#clear').onclick=()=>{stop();history=[];log.textContent=''};
@@ -986,7 +997,7 @@ jobs:
            stars.length=0;for(const item of d.stars)stars.push(item);saveStars();if(typeof rebuildPlanetSelect==='function')rebuildPlanetSelect();if(typeof refreshUI==='function')refreshUI();
           };window.sbAskLive=(a,b)=>callAiLLM(a,b);'''+marker,1)
           gp=root.parent.parent/'build.gradle.kts'
-          gp.write_text(gp.read_text().replace('versionCode = 13','versionCode = 14').replace('versionName = "1.13.0"','versionName = "1.14.0"'))
+          gp.write_text(gp.read_text().replace('versionCode = 13','versionCode = 15').replace('versionName = "1.13.0"','versionName = "1.15.0"'))
           i=h.lower().rfind('</body>')
           if i<0: raise SystemExit('Missing body')
           h=h[:i]+'\n<script>\n'+js+'\n</script>\n'+h[i:]
